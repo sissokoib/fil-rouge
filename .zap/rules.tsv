@@ -1,0 +1,24 @@
+# Règles OWASP ZAP Baseline Scan - Environnement de test
+# Format : RuleID <TAB> Action (IGNORE | WARN | FAIL) <TAB> # Description
+#
+# Actions :
+#   FAIL   -> Bloque le pipeline CI/CD si la règle est déclenchée
+#   WARN   -> Affiche un avertissement sans bloquer le pipeline
+#   IGNORE -> Ignore l'alerte (ex. contraintes spécifiques à l'environnement de test HTTP)
+
+# --- Règles bloquantes choisies (FAIL) ---
+10010	FAIL	# Cookie No HttpOnly Flag
+10020	FAIL	# Missing Anti-clickjacking Header (X-Frame-Options / frame-ancestors)
+10021	FAIL	# X-Content-Type-Options Header Missing
+10038	FAIL	# Content Security Policy (CSP) Header Not Set
+10054	FAIL	# Cookie without SameSite Attribute
+10098	FAIL	# Cross-Domain Misconfiguration
+
+# --- Règles non bloquantes (WARN) ---
+10015	WARN	# Re-examine Cache-control Directives
+10096	WARN	# Timestamp Disclosure - Unix
+
+# --- Règles ignorées en environnement de test local (IGNORE) ---
+10011	IGNORE	# Cookie Without Secure Flag (normal en HTTP local sur l'environnement de test)
+10049	IGNORE	# Storable and Cacheable Content
+10109	IGNORE	# Modern Web Application

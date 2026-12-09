@@ -1,0 +1,168 @@
+name: Pipeline DevSecOps
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # =========================================================================
+  # 1. Détection des secrets avec Gitleaks
+  # =========================================================================
+  secrets-gitleaks:
+    name: "1. Secrets - Gitleaks"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt complet (historique Git)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scanner les secrets avec Gitleaks
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+
+      - name: Publier le rapport Gitleaks (SARIF)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-sarif-report
+          path: results.sarif
+          if-no-files-found: ignore
+
+  # =========================================================================
+  # 2. Analyse statique du code (SAST) avec Semgrep
+  # =========================================================================
+  sast-semgrep:
+    name: "2. SAST - Semgrep"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code source
+        uses: actions/checkout@v4
+
+      - name: Analyser le code Node.js avec Semgrep
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/src" \
+            -w /src \
+            semgrep/semgrep:latest \
+            semgrep scan \
+              --config p/javascript \
+              --config p/nodejs \
+              --config p/security-audit \
+              --config p/owasp-top-ten \
+              --sarif-output=semgrep.sarif \
+              --error \
+              ./fil-rouge-etudiants
+
+      - name: Publier le rapport Semgrep (SARIF)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semgrep-sarif-report
+          path: semgrep.sarif
+          if-no-files-found: ignore
+
+  # =========================================================================
+  # 3. Analyse dépendances/image avec Trivy et génération du SBOM
+  # =========================================================================
+  sca-image-trivy-sbom:
+    name: "3. SCA, Image & SBOM - Trivy"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code source
+        uses: actions/checkout@v4
+
+      - name: Construire l'image Docker de l'application
+        run: docker build -t fil-rouge-etudiants:${{ github.sha }} ./fil-rouge-etudiants
+
+      - name: Produire le SBOM au format CycloneDX
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'fil-rouge-etudiants:${{ github.sha }}'
+          format: 'cyclonedx'
+          output: 'sbom-cyclonedx.json'
+
+      - name: Produire le SBOM au format SPDX
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'fil-rouge-etudiants:${{ github.sha }}'
+          format: 'spdx-json'
+          output: 'sbom-spdx.json'
+
+      - name: Publier les artefacts SBOM (CycloneDX & SPDX)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-reports
+          path: |
+            sbom-cyclonedx.json
+            sbom-spdx.json
+
+      - name: Analyser les dépendances et fichiers avec Trivy (fs)
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: './fil-rouge-etudiants'
+          scanners: 'vuln,misconfig,secret'
+          severity: 'CRITICAL,HIGH'
+          format: 'table'
+          exit-code: '1'
+
+      - name: Analyser l'image Docker avec Trivy (image)
+        if: always()
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'fil-rouge-etudiants:${{ github.sha }}'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          format: 'table'
+          exit-code: '1'
+
+  # =========================================================================
+  # 4. Scan DAST sur l'environnement de test avec OWASP ZAP
+  # =========================================================================
+  dast-zap:
+    name: "4. DAST - OWASP ZAP"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code source
+        uses: actions/checkout@v4
+
+      - name: Démarrer l'environnement de test (conteneur Docker)
+        run: |
+          docker build -t fil-rouge-etudiants:test ./fil-rouge-etudiants
+          docker run -d --name app-test -p 127.0.0.1:3001:3001 fil-rouge-etudiants:test
+          for i in $(seq 1 15); do
+            if curl -sf "http://127.0.0.1:3001/recherche?q=test" >/dev/null; then
+              echo "Application prête sur http://127.0.0.1:3001"
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs app-test
+          exit 1
+
+      - name: Lancer le scan OWASP ZAP et bloquer sur les règles choisies
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: 'http://127.0.0.1:3001/recherche?q=test'
+          rules_file_name: '.zap/rules.tsv'
+          fail_action: true
+          allow_issue_writing: false
+          artifact_name: 'zap-baseline-report'
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Arrêter l'environnement de test
+        if: always()
+        run: docker rm -f app-test || true

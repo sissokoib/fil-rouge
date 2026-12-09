@@ -1,0 +1,20 @@
+title = "Configuration Gitleaks - TP DevSecOps"
+
+# Étend la configuration officielle par défaut de Gitleaks
+[extend]
+useDefault = true
+
+# Règle personnalisée d'exemple pour détecter des mots de passe codés en dur
+[[rules]]
+id = "hardcoded-app-password"
+description = "Mot de passe ou secret potentiellement codé en dur dans le code source"
+regex = '''(?i)(motDePasse|password|mdp|api[_-]?key|secret)\s*[:=]\s*['"][^'"]{6,}['"]'''
+tags = ["secret", "password", "custom"]
+
+# Chemins ignorés (ex. fichiers générés par les outils de scan)
+[allowlist]
+description = "Fichiers de rapports et configurations CI"
+paths = [
+  '''^\.github/''',
+  '''^\.zap/''',
+]

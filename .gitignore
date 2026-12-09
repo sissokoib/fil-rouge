@@ -1,0 +1,7 @@
+node_modules/
+*.sarif
+sbom-*.json
+report_*.html
+report_*.md
+report_*.json
+.env
