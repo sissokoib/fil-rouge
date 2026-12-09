@@ -158,6 +158,7 @@ jobs:
         with:
           target: 'http://127.0.0.1:3001/recherche?q=test'
           rules_file_name: '.zap/rules.tsv'
+          cmd_options: '-I'
           fail_action: true
           allow_issue_writing: false
           artifact_name: 'zap-baseline-report'

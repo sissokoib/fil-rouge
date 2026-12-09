@@ -4,6 +4,16 @@ import { creerBase } from '../db.js';
 
 const md5 = (s) => createHash('md5').update(s).digest('hex');
 
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+  'Referrer-Policy': 'no-referrer',
+  'Cache-Control': 'no-store',
+  'Permissions-Policy': 'geolocation=(), microphone=(), camera=()',
+};
+
 export function creerApp() {
   const db = creerBase(md5);
   const sessions = new Map();
@@ -14,7 +24,7 @@ export function creerApp() {
     let corps = '';
     for await (const c of req) corps += c;
     const json = (code, obj) => {
-      res.writeHead(code, { 'Content-Type': 'application/json' });
+      res.writeHead(code, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(obj));
     };
     const sid = /sid=([^;]+)/.exec(req.headers.cookie ?? '')?.[1];
@@ -27,7 +37,7 @@ export function creerApp() {
         if (!u) return json(401, { erreur: 'refusé' });
         const id = String(++compteur);
         sessions.set(id, u.id);
-        res.setHeader('Set-Cookie', `sid=${id}`);
+        res.setHeader('Set-Cookie', `sid=${id}; HttpOnly; SameSite=Strict; Path=/`);
         return json(200, { ok: true });
       }
       if (url.pathname.startsWith('/notes/')) {
@@ -38,7 +48,7 @@ export function creerApp() {
         return json(200, lignes);
       }
       if (url.pathname === '/recherche') {
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/html; charset=utf-8' });
         return res.end(`<h1>Résultats pour ${url.searchParams.get('q') ?? ''}</h1>`);
       }
       if (req.method === 'POST' && url.pathname === '/paiement/notification') {
