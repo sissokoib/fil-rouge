@@ -84,7 +84,7 @@ jobs:
         run: docker build -t fil-rouge-etudiants:${{ github.sha }} ./fil-rouge-etudiants
 
       - name: Produire le SBOM au format CycloneDX
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'image'
           image-ref: 'fil-rouge-etudiants:${{ github.sha }}'
@@ -92,7 +92,7 @@ jobs:
           output: 'sbom-cyclonedx.json'
 
       - name: Produire le SBOM au format SPDX
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'image'
           image-ref: 'fil-rouge-etudiants:${{ github.sha }}'
@@ -109,7 +109,7 @@ jobs:
             sbom-spdx.json
 
       - name: Analyser les dépendances et fichiers avec Trivy (fs)
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'fs'
           scan-ref: './fil-rouge-etudiants'
@@ -120,7 +120,7 @@ jobs:
 
       - name: Analyser l'image Docker avec Trivy (image)
         if: always()
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'image'
           image-ref: 'fil-rouge-etudiants:${{ github.sha }}'
