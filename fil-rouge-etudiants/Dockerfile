@@ -1,5 +1,5 @@
-# Image de base épinglée (Node.js >= 22.13 requis pour node:sqlite)
-FROM node:22.14.0-alpine
+# Image de base Node.js 22 LTS à jour (Node.js >= 22.13 requis pour node:sqlite)
+FROM node:22-alpine
 
 WORKDIR /app
 
